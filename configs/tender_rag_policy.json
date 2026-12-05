@@ -1,0 +1,33 @@
+{
+  "policy_version": "2026.04.r1",
+  "retrieval": {
+    "bm25_k1": 1.45,
+    "bm25_b": 0.72,
+    "rrf_k": 60,
+    "bm25_weight": 0.52,
+    "semantic_weight": 0.48,
+    "vector_dim": 64,
+    "default_top_k": 5,
+    "min_fused_score": 0.005
+  },
+  "security": {
+    "levels": {
+      "PUBLIC": 0,
+      "BIDDER_ONLY": 1,
+      "CONFIDENTIAL_FLOOR": 2,
+      "SECRET_RESERVE": 3
+    },
+    "strict_lot_isolation": true,
+    "fail_closed_on_unknown_level": true
+  },
+  "timeline": {
+    "allow_future_addendum_citations": false,
+    "require_exact_offset_match": true,
+    "max_supersession_hops": 16
+  },
+  "answer": {
+    "max_citations_per_sheet": 4,
+    "min_excerpt_chars": 8,
+    "refuse_when_empty_evidence": true
+  }
+}

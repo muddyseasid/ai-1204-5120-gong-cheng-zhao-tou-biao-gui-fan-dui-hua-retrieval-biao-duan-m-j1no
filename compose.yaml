@@ -1,0 +1,19 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18320:8000"
+    environment:
+      PYTHONPATH: /app/src
+      TENDER_VAULT_HOST: "0.0.0.0"
+      TENDER_VAULT_PORT: "8000"
+      TENDER_VAULT_DB_PATH: /tmp/tender_rag_vault.db
+      TENDER_VAULT_POLICY_PATH: /app/configs/tender_rag_policy.json
+      TENDER_VAULT_EXPORT_DIR: /tmp/tender_rag_exports
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

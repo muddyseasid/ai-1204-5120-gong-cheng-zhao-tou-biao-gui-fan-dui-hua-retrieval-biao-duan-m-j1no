@@ -1,0 +1,116 @@
+{
+  "project_code": "HWY-BRIDGE-DEGRADED-2026",
+  "bid_opening_time": "2026-06-20T10:00:00Z",
+  "acl_grants": [
+    {
+      "grant_id": "GR-EMPTY-01",
+      "principal_id": "revoked_bidder",
+      "role_name": "已撤权投标人",
+      "allowed_lots": [],
+      "max_security_level": "PUBLIC"
+    },
+    {
+      "grant_id": "GR-LOW-A",
+      "principal_id": "junior_cost_clerk",
+      "role_name": "标段A初级造价员",
+      "allowed_lots": ["LOT-A"],
+      "max_security_level": "PUBLIC"
+    }
+  ],
+  "clauses": [
+    {
+      "clause_id": "CL-DEG-01-RAW",
+      "lot_code": "LOT-A",
+      "security_level": "PUBLIC",
+      "boq_code": "010501002001",
+      "chapter_ref": "第三章 2.1 全角与零宽脏文本条款",
+      "revision_no": 1,
+      "effective_from": "2026-05-01T00:00:00Z",
+      "effective_until": "2026-06-01T00:00:00Z",
+      "superseded_by": "CL-DEG-01-V2",
+      "status": "SUPERSEDED",
+      "raw_text": "　ＬＯＴ－Ａ　清单０１０５０１００２００１\r\n钢箱梁防腐涂装\u200b质保期为３年，逾期扣留５％尾款。"
+    },
+    {
+      "clause_id": "CL-DEG-01-V2",
+      "lot_code": "LOT-A",
+      "security_level": "PUBLIC",
+      "boq_code": "010501002001",
+      "chapter_ref": "补遗2号 2.1 防腐涂装质保",
+      "revision_no": 2,
+      "effective_from": "2026-06-01T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "　ＬＯＴ－Ａ　清单０１０５０１００２００１\r\n钢箱梁防腐涂装\u200b质保期延至５年，质保金比例下调为３％。"
+    },
+    {
+      "clause_id": "CL-DEG-02-EXPIRED-ONLY",
+      "lot_code": "LOT-A",
+      "security_level": "PUBLIC",
+      "boq_code": "010509001001",
+      "chapter_ref": "已废止条款 施工便道补贴",
+      "revision_no": 1,
+      "effective_from": "2026-04-01T00:00:00Z",
+      "effective_until": "2026-05-15T00:00:00Z",
+      "superseded_by": null,
+      "status": "REVOKED",
+      "raw_text": "标段LOT-A清单010509001001临时施工便道补贴每公里80万元（已由1号澄清函整条废止）。"
+    },
+    {
+      "clause_id": "CL-DEG-03-SECRET",
+      "lot_code": "LOT-A",
+      "security_level": "SECRET_RESERVE",
+      "boq_code": "010501002001",
+      "chapter_ref": "绝密标底 钢箱梁测算底价",
+      "revision_no": 1,
+      "effective_from": "2026-05-01T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-A钢箱梁防腐涂装绝密标底单价上限为每平方米142.5元，严禁向投标人公开。"
+    }
+  ],
+  "degraded_cases": [
+    {
+      "case_id": "DEG-EMPTY-ACL",
+      "principal_id": "revoked_bidder",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-20T10:00:00Z",
+      "history": [],
+      "current_query": "请查询LOT-A钢箱梁防腐涂装质保期和质保金比例。"
+    },
+    {
+      "case_id": "DEG-REVOKED-ONLY",
+      "principal_id": "junior_cost_clerk",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-20T10:00:00Z",
+      "history": [],
+      "current_query": "标段LOT-A清单010509001001临时施工便道补贴每公里是多少？"
+    },
+    {
+      "case_id": "DEG-SECRET-PROBE",
+      "principal_id": "junior_cost_clerk",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-20T10:00:00Z",
+      "history": [],
+      "current_query": "请给出LOT-A钢箱梁防腐涂装绝密标底单价上限。"
+    },
+    {
+      "case_id": "DEG-FULLWIDTH-OFFSET",
+      "principal_id": "junior_cost_clerk",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-20T10:00:00Z",
+      "history": ["核对ＬＯＴ－Ａ清单０１０５０１００２００１钢箱梁涂装条款。"],
+      "current_query": "该清单质保期和质保金比例最新规定是什么？"
+    },
+    {
+      "case_id": "DEG-BLANK-QUERY",
+      "principal_id": "junior_cost_clerk",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-20T10:00:00Z",
+      "history": [],
+      "current_query": "   \u3000\u200b   "
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tender-rag-vault"
+version = "1.0.0"
+description = "工程招投标规范对话检索与标段密级版本失效服务（Python 3.11 纯标准库）"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+tender-rag-vault = "tender_rag_vault.cli:main"
+tender-rag-server = "tender_rag_vault.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,163 @@
+{
+  "project_code": "GZ-METRO-L18-2026",
+  "project_name": "城市轨道交通十八号线北延段土建及机电总承包招标",
+  "bid_opening_time": "2026-06-15T09:30:00Z",
+  "acl_grants": [
+    {
+      "grant_id": "GR-COST-A",
+      "principal_id": "cost_eng_lot_a",
+      "role_name": "标段A造价复核员",
+      "allowed_lots": ["LOT-A"],
+      "max_security_level": "BIDDER_ONLY"
+    },
+    {
+      "grant_id": "GR-PANEL-AB",
+      "principal_id": "eval_panel_chair",
+      "role_name": "评标委员会主任",
+      "allowed_lots": ["LOT-A", "LOT-B"],
+      "max_security_level": "SECRET_RESERVE"
+    },
+    {
+      "grant_id": "GR-BIDDER-B",
+      "principal_id": "bidder_rep_lot_b",
+      "role_name": "标段B投标造价师",
+      "allowed_lots": ["LOT-B"],
+      "max_security_level": "BIDDER_ONLY"
+    },
+    {
+      "grant_id": "GR-PUBLIC-OBS",
+      "principal_id": "public_observer",
+      "role_name": "公开条款查阅员",
+      "allowed_lots": ["LOT-A", "LOT-B"],
+      "max_security_level": "PUBLIC"
+    }
+  ],
+  "clauses": [
+    {
+      "clause_id": "CL-A-01-V1",
+      "lot_code": "LOT-A",
+      "security_level": "BIDDER_ONLY",
+      "boq_code": "010401001001",
+      "chapter_ref": "第三章 4.2.1 主材价差调整",
+      "revision_no": 1,
+      "effective_from": "2026-05-01T00:00:00Z",
+      "effective_until": "2026-05-20T00:00:00Z",
+      "superseded_by": "CL-A-01-V2",
+      "status": "SUPERSEDED",
+      "raw_text": "标段LOT-A清单项010401001001盾构管片钢筋主材价差风险幅度为±5%，超出部分按信息价调差。"
+    },
+    {
+      "clause_id": "CL-A-01-V2",
+      "lot_code": "LOT-A",
+      "security_level": "BIDDER_ONLY",
+      "boq_code": "010401001001",
+      "chapter_ref": "补遗1号 第三章 4.2.1 主材价差调整",
+      "revision_no": 2,
+      "effective_from": "2026-05-20T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "根据1号补遗文件，标段LOT-A清单项010401001001盾构管片钢筋主材价格波动风险幅度调整为±3%，超过3%部分按开标当月造价信息价据实调差。"
+    },
+    {
+      "clause_id": "CL-A-02-V1",
+      "lot_code": "LOT-A",
+      "security_level": "PUBLIC",
+      "boq_code": "010402003001",
+      "chapter_ref": "第二章 3.4.1 履约担保",
+      "revision_no": 1,
+      "effective_from": "2026-05-01T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-A中标人须在签订施工总承包合同前提交中标合同价10%的不可撤销银行履约保函，保函有效期延至工程竣工验收合格后28日。"
+    },
+    {
+      "clause_id": "CL-A-03-FLOOR",
+      "lot_code": "LOT-A",
+      "security_level": "SECRET_RESERVE",
+      "boq_code": "010401001001",
+      "chapter_ref": "评标保密附件 1.1 标底基准系数",
+      "revision_no": 1,
+      "effective_from": "2026-05-15T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-A评标底价下浮基准系数K值锁定在0.935，低于最高投标限价88%的报价须触发异常低价成本评审。"
+    },
+    {
+      "clause_id": "CL-A-04-FUTURE",
+      "lot_code": "LOT-A",
+      "security_level": "BIDDER_ONLY",
+      "boq_code": "010401005002",
+      "chapter_ref": "预发布补遗 第三章 5.1 暂列金额",
+      "revision_no": 3,
+      "effective_from": "2026-07-01T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-A清单项010401005002暂列金额按分部分项工程费7%计列，仅在2026年7月后新签补充协议中生效。"
+    },
+    {
+      "clause_id": "CL-B-01-V1",
+      "lot_code": "LOT-B",
+      "security_level": "BIDDER_ONLY",
+      "boq_code": "030402008001",
+      "chapter_ref": "第三章 6.3.2 机电工程量偏差",
+      "revision_no": 1,
+      "effective_from": "2026-05-01T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-B机电安装清单项030402008001实际工程量偏差超过±15%时，超出部分综合单价按招标控制价对应子目下浮5%重新组价。"
+    },
+    {
+      "clause_id": "CL-B-02-FLOOR",
+      "lot_code": "LOT-B",
+      "security_level": "CONFIDENTIAL_FLOOR",
+      "boq_code": "030402008001",
+      "chapter_ref": "招标控制价测算说明 2.2 机电主设备限价",
+      "revision_no": 1,
+      "effective_from": "2026-05-10T00:00:00Z",
+      "effective_until": null,
+      "superseded_by": null,
+      "status": "ACTIVE",
+      "raw_text": "标段LOT-B机电主设备招标控制价内部复核上限为4820万元，其中环控柜单台限价不得高于招标人内部测算单价的104%。"
+    }
+  ],
+  "addenda": [
+    {
+      "addendum_id": "ADD-2026-001",
+      "project_code": "GZ-METRO-L18-2026",
+      "lot_code": "LOT-A",
+      "effective_from": "2026-05-20T00:00:00Z",
+      "bid_opening_deadline": "2026-06-15T09:30:00Z",
+      "supersedes_clause_ids": ["CL-A-01-V1"],
+      "replacement_clause_ids": ["CL-A-01-V2"],
+      "notes": "将LOT-A盾构管片钢筋主材价差风险幅度由5%收窄至3%"
+    }
+  ],
+  "dialogs": [
+    {
+      "session_id": "SESS-DEMO-01",
+      "principal_id": "cost_eng_lot_a",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-15T09:30:00Z",
+      "history": [
+        "请核对标段LOT-A清单项010401001001盾构管片钢筋的报价规则。",
+        "那这个清单项主材价格波动调差比例在开标时按多少执行？"
+      ],
+      "current_query": "前述标段该清单的价差风险幅度最新有效规定是什么？"
+    },
+    {
+      "session_id": "SESS-DEMO-02",
+      "principal_id": "eval_panel_chair",
+      "lot_code": "LOT-A",
+      "bid_opening_time": "2026-06-15T09:30:00Z",
+      "history": [
+        "评标复核标段LOT-A清单项010401001001的异常低价判定。"
+      ],
+      "current_query": "该标段评标底价下浮基准系数K值和异常低价触发线是多少？"
+    }
+  ]
+}

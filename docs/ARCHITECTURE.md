@@ -1,0 +1,28 @@
+# 架构与核心设计 · 工程招投标规范对话检索与标段密级版本失效（`tender_rag_vault`）
+
+- **运行栈**：Python 3.11 标准库（CLI + HTTP JSON API + SQLite WAL）
+
+## 子系统与模块边界
+
+| 子系统 | 核心职责 | 核心源码 | 单元测试 |
+| --- | --- | --- | --- |
+| 评标追问解析与偏移映射 | 评标追问解析与偏移映射；造价师多轮评标追问指代补全、标段/清单项切分与原文字符级 Offset 精确映射 | `src/tender_rag_vault/bid_dialog_normalizer/dialog_parser.py` `src/tender_rag_vault/bid_dialog_normalizer/contracts.py` `src/tender_rag_vault/bid_dialog_normalizer/service.py` | `tests/test_bid_dialog_normalizer.py` |
+| 标段密级前置 ACL 门禁 | 标段密级前置 ACL 门禁；标段权限与底价密级 ACL 检索前置过滤及单条/拼批不变性权限隔离 | `src/tender_rag_vault/lot_secret_acl_gate/acl_filter.py` `src/tender_rag_vault/lot_secret_acl_gate/contracts.py` `src/tender_rag_vault/lot_secret_acl_gate/service.py` | `tests/test_lot_secret_acl_gate.py` |
+| 补遗生效链 WAL 账本 | 补遗生效链 WAL 账本；SQLite WAL 招标补遗生效链乐观锁版本推进、生效时间窗冲突检测与配置哈希缓存失效 | `src/tender_rag_vault/addendum_timeline_db/revision_ledger.py` `src/tender_rag_vault/addendum_timeline_db/contracts.py` `src/tender_rag_vault/addendum_timeline_db/service.py` | `tests/test_addendum_timeline_db.py` |
+| 招标条款双路 RRF 检索 | 招标条款双路 RRF 检索；招标条款 BM25 与工程量清单语义向量 RRF 秩融合检索、数值稳定归一与空授权集安全语义 | `src/tender_rag_vault/clause_dual_retriever/hybrid_ranker.py` `src/tender_rag_vault/clause_dual_retriever/contracts.py` `src/tender_rag_vault/clause_dual_retriever/service.py` | `tests/test_clause_dual_retriever.py` |
+| 开标时点失效条款屏蔽 | 开标时点失效条款屏蔽；按开标时点剔除已被补遗废止、撤销或未生效招标条款，阻断过期评标依据 | `src/tender_rag_vault/expired_term_shield/validity_guard.py` `src/tender_rag_vault/expired_term_shield/contracts.py` `src/tender_rag_vault/expired_term_shield/service.py` | `tests/test_expired_term_shield.py` |
+| 依据单偏移校验与合成 | 依据单偏移校验与合成；逐句引用偏移还原校验与可溯源答疑依据单合成，无合法有效条款时显式拒答 | `src/tender_rag_vault/verified_answer_forge/citation_binder.py` `src/tender_rag_vault/verified_answer_forge/contracts.py` `src/tender_rag_vault/verified_answer_forge/service.py` | `tests/test_verified_answer_forge.py` |
+| 评标问答审计台账核验 | 评标问答审计台账核验；招投标问答权限与补遗版本审计台账落盘、原子 JSON 导出与零越权零失效核验 | `src/tender_rag_vault/bidding_qa_journal/audit_ledger.py` `src/tender_rag_vault/bidding_qa_journal/contracts.py` `src/tender_rag_vault/bidding_qa_journal/service.py` | `tests/test_bidding_qa_journal.py` |
+
+## 关键工程约束与不变量
+
+| 约束编号 | 边界场景与工程实现 | 实现位置 | 回归测试 |
+| --- | --- | --- | --- |
+| INV-01 | 并发写入陈旧版本号覆盖补遗链、生效时间窗倒挂、超开标截止时点或替代链成环；在 `BEGIN IMMEDIATE` 事务内校验 `expected_edition_no` 并执行图环路与时间窗检查 | `src/tender_rag_vault/addendum_timeline_db/revision_ledger.py:198` | `tests/test_addendum_timeline_db.py::TestAddendumTimelineDb::test_optimistic_lock_rejects_stale_edition_writer`, `tests/test_addendum_timeline_db.py::TestAddendumTimelineDb::test_temporal_inversion_and_post_deadline_blocked`, `tests/test_addendum_timeline_db.py::TestAddendumTimelineDb::test_self_cycle_supersession_rejected` |
+| INV-02 | 进程异常退出导致状态半写或导出文件撕裂；采用 SQLite WAL 事务提交版本令牌并经同目录临时文件 + `fsync` + `os.replace` 原子落盘 | `src/tender_rag_vault/core/tender_wal_db.py:187`, `src/tender_rag_vault/core/tender_wal_db.py:230` | `tests/test_addendum_timeline_db.py::TestAddendumTimelineDb::test_sqlite_wal_mode_and_version_token_propagation`, `tests/test_bidding_qa_journal.py::TestBiddingQaJournal::test_atomic_json_export_produces_valid_file_with_checksum` |
+| INV-03 | 检索得分零方差除零、零范数向量、`NaN/Inf` 污染或 Softmax 指数溢出；采用有限性过滤、零方差降级与平移最大值稳定 Softmax | `src/tender_rag_vault/clause_dual_retriever/hybrid_ranker.py:48`, `src/tender_rag_vault/clause_dual_retriever/hybrid_ranker.py:68` | `tests/test_clause_dual_retriever.py::TestClauseDualRetriever::test_numerical_stability_zero_variance_nan_inf_and_zero_vectors` |
+| INV-04 | BM25 无界分值在线性加权时淹没语义近义通道；构建工程量清单语义概念与哈希单位向量，采用 Reciprocal Rank Fusion 秩融合输出有界稳定排序 | `src/tender_rag_vault/clause_dual_retriever/hybrid_ranker.py:217` | `tests/test_clause_dual_retriever.py::TestClauseDualRetriever::test_rrf_fuses_bm25_and_semantic_synonym_without_scale_domination` |
+| INV-05 | 全角数字/符号、全角空格、CRLF 与零宽字符归一化后字符串长度变化导致引文 Offset 漂移；建立逐字符原文 `[orig_start, orig_end)` 映射表并逐句还原校验 | `src/tender_rag_vault/bid_dialog_normalizer/dialog_parser.py:33`, `src/tender_rag_vault/bid_dialog_normalizer/dialog_parser.py:160` | `tests/test_bid_dialog_normalizer.py::TestBidDialogNormalizer::test_fullwidth_zero_width_crlf_offset_roundtrip`, `tests/test_bid_dialog_normalizer.py::TestBidDialogNormalizer::test_clause_segmentation_preserves_exact_raw_slices` |
+| INV-06 | 空授权候选集或纯空白追问触发除零崩溃或误回退检索全库；检索前拦截并显式返回 `EMPTY_AUTHORIZED_SET` / `EMPTY_QUERY` 空结果语义 | `src/tender_rag_vault/clause_dual_retriever/service.py:41`, `src/tender_rag_vault/clause_dual_retriever/hybrid_ranker.py:217` | `tests/test_clause_dual_retriever.py::TestClauseDualRetriever::test_empty_authorized_set_fails_closed_without_corpus_fallback`, `tests/test_clause_dual_retriever.py::TestClauseDualRetriever::test_blank_query_returns_empty_query_reason` |
+| INV-07 | 检索后置过滤导致未授权底价密级混入 IDF 统计或拼批时跨主体串权；前置 ACL 门禁在检索前构造只读授权候选集，并保证单条与混批/反序拼批结果严格一致 | `src/tender_rag_vault/lot_secret_acl_gate/acl_filter.py:87`, `src/tender_rag_vault/lot_secret_acl_gate/acl_filter.py:199` | `tests/test_lot_secret_acl_gate.py::TestLotSecretAclGate::test_pre_retrieval_blocks_secret_and_cross_lot_clauses`, `tests/test_lot_secret_acl_gate.py::TestLotSecretAclGate::test_single_item_vs_batch_invariance_under_mixed_clearances` |
+| INV-08 | 补遗版本推进、ACL 更新或检索超参调整后仍命中陈旧索引缓存；以 M3 生成的 `policy_hash` 作为索引缓存键，配置哈希变更自动驱逐并重建索引 | `src/tender_rag_vault/addendum_timeline_db/revision_ledger.py:335`, `src/tender_rag_vault/clause_dual_retriever/service.py:30` | `tests/test_addendum_timeline_db.py::TestAddendumTimelineDb::test_policy_update_changes_config_hash`, `tests/test_clause_dual_retriever.py::TestClauseDualRetriever::test_cache_hits_same_policy_hash_and_evicts_on_policy_change` |
