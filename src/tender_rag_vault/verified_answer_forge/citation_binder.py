@@ -18,6 +18,7 @@ from tender_rag_vault.lot_secret_acl_gate.contracts import AclGateDecision
 from .contracts import (
     VERDICT_GROUNDED,
     VERDICT_REFUSED_ACL,
+    VERDICT_REFUSED_COEXISTENCE,
     VERDICT_REFUSED_NO_VALID,
     AnswerStatement,
     GroundedCitation,
@@ -150,6 +151,37 @@ def build_answer_sheet(
 
     valid_id_set = set(shield_report.valid_clause_ids())
     surviving_hits = [hit for hit in retrieval_outcome.hits if hit.clause.clause_id in valid_id_set]
+
+    # 并存冲突（同标段同清单项开标时点并行有效）一律拒答，不得把冲突判作正常依据
+    if shield_report.has_coexistence_conflict():
+        conflict_ids = shield_report.conflict_clause_ids()
+        conflict_detail = "; ".join(
+            f"清单项 {grp.boq_code}: {', '.join(grp.coexisting_clause_ids)}"
+            for grp in shield_report.coexistence_conflicts
+        )
+        return TenderAnswerSheet(
+            sheet_id=sheet_id,
+            session_id=session_id,
+            principal_id=principal_id,
+            lot_code=lot_code,
+            bid_opening_time=bid_opening_time,
+            addendum_edition=version_token.edition_no,
+            acl_edition=version_token.acl_edition_no,
+            policy_hash=version_token.policy_hash,
+            raw_query=resolved_query.raw_query,
+            resolved_query=resolved_query.resolved_query,
+            verdict=VERDICT_REFUSED_COEXISTENCE,
+            refusal_reason="COEXISTING_WINDOW_CONFLICT",
+            summary_answer=(
+                f"拒绝答复：开标时点 {bid_opening_time} 下检测到同标段同清单项条款并行有效冲突"
+                f"（{conflict_detail}），请退回补齐废止关系后重新发版。冲突条款：{', '.join(conflict_ids)}。"
+            ),
+            statements=(),
+            citations=(),
+            shielded_expired_clause_ids=shielded_ids,
+            acl_rejected_count=acl_rejected_count,
+            dropped_unverified_spans=0,
+        )
 
     ans_cfg = version_token.policy.get("answer", {})
     timeline_cfg = version_token.policy.get("timeline", {})

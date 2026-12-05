@@ -8,13 +8,14 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ComplianceCheckResult:
-    """答疑依据单的独立合规核验结果（零越权、零失效、零偏移失真）。"""
+    """答疑依据单的独立合规核验结果（零越权、零失效、零偏移失真、零并存冲突）。"""
 
     passed: bool
     checked_citations: int
     leaked_clause_ids: tuple[str, ...]
     expired_clause_ids: tuple[str, ...]
     offset_mismatch_ids: tuple[str, ...]
+    coexistence_conflict_ids: tuple[str, ...] = ()
 
     @property
     def leaked_count(self) -> int:
@@ -28,6 +29,10 @@ class ComplianceCheckResult:
     def offset_mismatch_count(self) -> int:
         return len(self.offset_mismatch_ids)
 
+    @property
+    def coexistence_conflict_count(self) -> int:
+        return len(self.coexistence_conflict_ids)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
@@ -35,9 +40,11 @@ class ComplianceCheckResult:
             "leaked_count": self.leaked_count,
             "expired_count": self.expired_count,
             "offset_mismatch_count": self.offset_mismatch_count,
+            "coexistence_conflict_count": self.coexistence_conflict_count,
             "leaked_clause_ids": list(self.leaked_clause_ids),
             "expired_clause_ids": list(self.expired_clause_ids),
             "offset_mismatch_ids": list(self.offset_mismatch_ids),
+            "coexistence_conflict_ids": list(self.coexistence_conflict_ids),
         }
 
 
@@ -62,6 +69,7 @@ class AuditRecordEntry:
     offset_mismatch_count: int
     created_at: str
     payload: dict[str, Any]
+    coexistence_conflict_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +88,7 @@ class AuditRecordEntry:
             "leaked_count": self.leaked_count,
             "expired_count": self.expired_count,
             "offset_mismatch_count": self.offset_mismatch_count,
+            "coexistence_conflict_count": self.coexistence_conflict_count,
             "created_at": self.created_at,
             "payload": self.payload,
         }

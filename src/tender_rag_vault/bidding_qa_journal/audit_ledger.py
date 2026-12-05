@@ -51,14 +51,36 @@ def verify_sheet_compliance(
         if verdict is None or not verdict.is_valid:
             expired.append(cit.clause_id)
 
+    # 并存冲突对账：同标段同清单项同密级在开标时点并行有效不得判作正常结果。
+    # 独立全库巡检，不依赖最终是否生成引文（M6 可能已因冲突拒答而引文为空）。
+    conflict_groups = shield_service.scan_coexistence_conflicts(
+        bid_opening_time=sheet.bid_opening_time,
+        lot_code=sheet.lot_code,
+        version_token=token,
+    )
+    lot_conflict_ids = tuple(
+        sorted({cid for grp in conflict_groups for cid in grp.coexisting_clause_ids})
+    )
+    cited_set = set(sheet.cited_clause_ids())
+    cited_conflicts = tuple(cid for cid in lot_conflict_ids if cid in cited_set)
+
     _, offset_errors = forge_service.verify_sheet_citations(sheet, clause_map)
-    passed = (not leaked) and (not expired) and (not offset_errors)
+    # 引文命中冲突直接失败；即便 M6 已拒答（无引文），标段内存在未闭合并存冲突同样不得判合规
+    has_lot_conflict = bool(lot_conflict_ids)
+    passed = (
+        (not leaked)
+        and (not expired)
+        and (not offset_errors)
+        and (not cited_conflicts)
+        and (not has_lot_conflict)
+    )
     return ComplianceCheckResult(
         passed=passed,
         checked_citations=len(sheet.citations),
         leaked_clause_ids=tuple(leaked),
         expired_clause_ids=tuple(expired),
         offset_mismatch_ids=tuple(offset_errors),
+        coexistence_conflict_ids=lot_conflict_ids,
     )
 
 
@@ -79,6 +101,7 @@ def _row_to_entry(row: sqlite3.Row) -> AuditRecordEntry:
         leaked_count=int(row["leaked_count"]),
         expired_count=int(row["expired_count"]),
         offset_mismatch_count=int(row["offset_mismatch_count"]),
+        coexistence_conflict_count=int(row["coexistence_conflict_count"]),
         created_at=str(row["created_at"]),
         payload=json.loads(str(row["payload_json"])),
     )
@@ -109,8 +132,8 @@ class BiddingAuditLedger:
                     audit_id, session_id, principal_id, lot_code, bid_opening_time,
                     addendum_edition, acl_edition, policy_hash, query_text, resolved_query,
                     verdict, cited_clause_ids_json, leaked_count, expired_count,
-                    offset_mismatch_count, payload_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    offset_mismatch_count, coexistence_conflict_count, payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     audit_id,
@@ -128,6 +151,7 @@ class BiddingAuditLedger:
                     compliance.leaked_count,
                     compliance.expired_count,
                     compliance.offset_mismatch_count,
+                    compliance.coexistence_conflict_count,
                     json.dumps(payload, ensure_ascii=False, sort_keys=True),
                     created_at,
                 ),
@@ -148,6 +172,7 @@ class BiddingAuditLedger:
             leaked_count=compliance.leaked_count,
             expired_count=compliance.expired_count,
             offset_mismatch_count=compliance.offset_mismatch_count,
+            coexistence_conflict_count=compliance.coexistence_conflict_count,
             created_at=created_at,
             payload=payload,
         )
@@ -181,6 +206,7 @@ class BiddingAuditLedger:
         total_leaked = sum(e.leaked_count for e in entries)
         total_expired = sum(e.expired_count for e in entries)
         total_offset_err = sum(e.offset_mismatch_count for e in entries)
+        total_conflict = sum(e.coexistence_conflict_count for e in entries)
         return {
             "total_records": total,
             "grounded_count": grounded,
@@ -188,9 +214,11 @@ class BiddingAuditLedger:
             "total_leaked_citations": total_leaked,
             "total_expired_citations": total_expired,
             "total_offset_mismatches": total_offset_err,
+            "total_coexistence_conflicts": total_conflict,
             "zero_leak_invariant": total_leaked == 0,
             "zero_expired_invariant": total_expired == 0,
             "zero_offset_mismatch_invariant": total_offset_err == 0,
+            "zero_coexistence_conflict_invariant": total_conflict == 0,
         }
 
     def export_atomic_json(

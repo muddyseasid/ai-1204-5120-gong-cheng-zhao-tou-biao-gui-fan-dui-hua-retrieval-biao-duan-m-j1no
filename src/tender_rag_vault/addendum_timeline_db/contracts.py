@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 
 class RevisionConflictError(RuntimeError):
@@ -20,6 +20,30 @@ class RevisionConflictError(RuntimeError):
 
 class TimelineWindowConflictError(ValueError):
     """补遗生效时间窗倒挂、超开标截止时点或替代链成环异常。"""
+
+
+class OverlapWindowConflictError(ValueError):
+    """同标段同清单项条款在开标时点并行有效（生效时间窗重叠），整批补遗被退回。"""
+
+    def __init__(
+        self,
+        conflicts: Sequence["CoexistenceConflict"],
+        detail: str = "",
+        resolution_hint: str = "",
+    ) -> None:
+        self.conflicts: tuple[CoexistenceConflict, ...] = tuple(conflicts)
+        self.resolution_hint = resolution_hint
+        ids = sorted({c.boq_code for c in self.conflicts})
+        msg = f"同标段同清单项生效时间窗重叠（{len(self.conflicts)} 组，清单项: {', '.join(ids)}）"
+        if detail:
+            msg = f"{msg}: {detail}"
+        if resolution_hint:
+            msg = f"{msg}；裁决方式: {resolution_hint}"
+        super().__init__(msg)
+
+
+class SupersessionTraceabilityError(ValueError):
+    """新条款无法沿替代链追溯到原条款（一废多补遗未补齐来源/废止关系）。"""
 
 
 @dataclass(frozen=True)
@@ -51,6 +75,37 @@ class TenderClauseRecord:
             "superseded_by": self.superseded_by,
             "status": self.status,
             "raw_text": self.raw_text,
+        }
+
+
+@dataclass(frozen=True)
+class CoexistenceConflict:
+    """同标段同清单项下，开标时点并行有效的并存条款冲突明细。"""
+
+    lot_code: str
+    boq_code: str
+    incumbent_clause_id: str
+    incumbent_effective_from: str
+    incumbent_effective_until: str | None
+    incoming_clause_id: str
+    incoming_effective_from: str
+    incoming_effective_until: str | None
+    overlap_from: str
+    overlap_until: str
+    at_bid_opening_deadline: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "lot_code": self.lot_code,
+            "boq_code": self.boq_code,
+            "incumbent_clause_id": self.incumbent_clause_id,
+            "incumbent_effective_from": self.incumbent_effective_from,
+            "incumbent_effective_until": self.incumbent_effective_until,
+            "incoming_clause_id": self.incoming_clause_id,
+            "incoming_effective_from": self.incoming_effective_from,
+            "incoming_effective_until": self.incoming_effective_until,
+            "overlap_window": [self.overlap_from, self.overlap_until],
+            "at_bid_opening_deadline": self.at_bid_opening_deadline,
         }
 
 
@@ -95,9 +150,23 @@ class VaultVersionToken:
         }
 
 
+#: 发版入口对时间窗重叠的裁决方式：整批退回补齐废止关系（默认，fail-closed）
+OVERLAP_MODE_REJECT_BATCH = "REJECT_BATCH"
+#: 发版入口裁决为把被覆盖条款并入本补遗一并废止
+OVERLAP_MODE_MERGE_REVOKE = "MERGE_REVOKE_COVERED"
+OVERLAP_RESOLUTION_MODES: frozenset[str] = frozenset(
+    {OVERLAP_MODE_REJECT_BATCH, OVERLAP_MODE_MERGE_REVOKE}
+)
+
+
 @dataclass(frozen=True)
 class AddendumPublishRequest:
-    """发布招标补遗文件并推进版本链的事务请求。"""
+    """发布招标补遗文件并推进版本链的事务请求。
+
+    supersession_map 显式声明每条被废止旧条款由哪条新条款承接（新条款 -> 被替代旧条款
+    的来源映射），用于一废多补遗场景下让每条新条款都可沿替代链追溯到原条款；缺省时
+    仅允许单新条款，由其承接全部旧条款（保持历史单条补遗语义）。
+    """
 
     addendum_id: str
     project_code: str
@@ -109,6 +178,8 @@ class AddendumPublishRequest:
     replacement_clauses: tuple[TenderClauseRecord, ...]
     notes: str = ""
     allow_post_deadline_extension: bool = False
+    supersession_map: Mapping[str, str] = field(default_factory=dict)
+    overlap_resolution_mode: str = OVERLAP_MODE_REJECT_BATCH
 
 
 @dataclass(frozen=True)
@@ -122,6 +193,9 @@ class AddendumCommitReceipt:
     superseded_ids: tuple[str, ...]
     inserted_ids: tuple[str, ...]
     committed_at: str
+    origin_map: Mapping[str, str] = field(default_factory=dict)
+    merged_revoked_ids: tuple[str, ...] = ()
+    overlap_resolution_mode: str = OVERLAP_MODE_REJECT_BATCH
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -132,4 +206,7 @@ class AddendumCommitReceipt:
             "superseded_ids": list(self.superseded_ids),
             "inserted_ids": list(self.inserted_ids),
             "committed_at": self.committed_at,
+            "origin_map": dict(self.origin_map),
+            "merged_revoked_ids": list(self.merged_revoked_ids),
+            "overlap_resolution_mode": self.overlap_resolution_mode,
         }

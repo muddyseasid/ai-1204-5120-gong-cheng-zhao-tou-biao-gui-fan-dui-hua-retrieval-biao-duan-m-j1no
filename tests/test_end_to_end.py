@@ -13,7 +13,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from tender_rag_vault.addendum_timeline_db import (
+    AclGrantRecord,
     AddendumPublishRequest,
+    OVERLAP_MODE_MERGE_REVOKE,
     TenderClauseRecord,
 )
 from tender_rag_vault.cli import TenderVaultPipeline, default_project_root, main as cli_main
@@ -21,6 +23,7 @@ from tender_rag_vault.server import create_server
 from tender_rag_vault.verified_answer_forge import (
     VERDICT_GROUNDED,
     VERDICT_REFUSED_ACL,
+    VERDICT_REFUSED_COEXISTENCE,
     VERDICT_REFUSED_NO_VALID,
 )
 
@@ -320,6 +323,119 @@ class TestEndToEndVault(unittest.TestCase):
             rc3 = cli_main(["export-audit", "--db", str(db_file), "--output", str(out_file)])
         self.assertEqual(rc3, 0)
         self.assertTrue(out_file.is_file())
+
+
+    def test_http_overlap_publish_returns_422_and_merge_mode_resolves(self) -> None:
+        """发版入口对并存时间窗重叠默认整批退回 422；MERGE 裁决后并入废止可成功。"""
+        server = create_server(
+            host="127.0.0.1",
+            port=0,
+            db_path=self.tmp_dir / "overlap_http.db",
+            policy_path=self.policy_path,
+            corpus_path=None,
+            export_dir=self.tmp_dir / "overlap_exports",
+        )
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            pipe = server.pipeline
+            pipe.timeline.upsert_clauses(
+                [
+                    TenderClauseRecord(
+                        clause_id="OV-V1", lot_code="LOT-A", security_level="BIDDER_ONLY",
+                        boq_code="010401001001", chapter_ref="ch", revision_no=1,
+                        effective_from="2026-05-01T00:00:00Z", effective_until=None,
+                        superseded_by=None, status="ACTIVE", raw_text="并存条款甲主材调差",
+                    ),
+                    TenderClauseRecord(
+                        clause_id="OV-V1B", lot_code="LOT-A", security_level="BIDDER_ONLY",
+                        boq_code="010401001001", chapter_ref="ch", revision_no=1,
+                        effective_from="2026-05-10T00:00:00Z", effective_until=None,
+                        superseded_by=None, status="ACTIVE", raw_text="并存条款乙主材调差",
+                    ),
+                ]
+            )
+            edition = pipe.timeline.current_version_token().edition_no
+            payload = {
+                "addendum_id": "ADD-OV",
+                "lot_code": "LOT-A",
+                "expected_edition_no": edition,
+                "effective_from": "2026-06-01T00:00:00Z",
+                "bid_opening_deadline": "2026-06-15T09:30:00Z",
+                "supersedes_clause_ids": ["OV-V1"],
+                "replacement_clauses": [
+                    {
+                        "clause_id": "OV-V2", "lot_code": "LOT-A",
+                        "security_level": "BIDDER_ONLY", "boq_code": "010401001001",
+                        "revision_no": 2, "effective_from": "2026-06-01T00:00:00Z",
+                        "effective_until": None, "status": "ACTIVE", "raw_text": "新调差条款",
+                    }
+                ],
+            }
+            st_reject, err = self._http_json(
+                f"{base}/api/v1/addendum/publish", method="POST", payload=payload
+            )
+            self.assertEqual(st_reject, 422)
+            self.assertEqual(err["conflict_kind"], "COEXISTING_WINDOW_OVERLAP")
+            self.assertTrue(err["conflicts"])
+
+            payload["overlap_resolution_mode"] = OVERLAP_MODE_MERGE_REVOKE
+            st_ok, receipt = self._http_json(
+                f"{base}/api/v1/addendum/publish", method="POST", payload=payload
+            )
+            self.assertEqual(st_ok, 201)
+            self.assertEqual(receipt["merged_revoked_ids"], ["OV-V1B"])
+            self.assertEqual(receipt["origin_map"]["OV-V1B"], "OV-V2")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_bid_entry_refuses_and_audits_coexisting_conflict(self) -> None:
+        """评标入口对同标段同清单项同密级并行有效条款显式拒答且审计不计合规。"""
+        pipe = TenderVaultPipeline(self.tmp_dir / "conflict.db", self.policy_path)
+        pipe.timeline.upsert_clauses(
+            [
+                TenderClauseRecord(
+                    clause_id="CF-V1", lot_code="LOT-A", security_level="BIDDER_ONLY",
+                    boq_code="010401001001", chapter_ref="主材调差", revision_no=1,
+                    effective_from="2026-05-01T00:00:00Z", effective_until=None,
+                    superseded_by=None, status="ACTIVE",
+                    raw_text="标段LOT-A清单010401001001盾构管片钢筋主材价差风险幅度甲",
+                ),
+                TenderClauseRecord(
+                    clause_id="CF-V1B", lot_code="LOT-A", security_level="BIDDER_ONLY",
+                    boq_code="010401001001", chapter_ref="主材调差", revision_no=1,
+                    effective_from="2026-05-10T00:00:00Z", effective_until=None,
+                    superseded_by=None, status="ACTIVE",
+                    raw_text="标段LOT-A清单010401001001盾构管片钢筋主材价差风险幅度乙",
+                ),
+            ]
+        )
+        pipe.timeline.upsert_acl_grant(
+            AclGrantRecord("G-CF", "eng_cf", "造价员", ("LOT-A",), "BIDDER_ONLY")
+        )
+        outcome = pipe.ask(
+            principal_id="eng_cf",
+            query="标段LOT-A清单010401001001盾构管片钢筋主材价差风险幅度",
+            bid_opening_time="2026-06-15T09:30:00Z",
+            lot_code="LOT-A",
+            session_id="S-CONFLICT",
+        )
+        self.assertEqual(
+            outcome["answer_sheet"]["verdict"], VERDICT_REFUSED_COEXISTENCE
+        )
+        self.assertTrue(outcome["retrieval"]["has_coexistence_conflict"])
+        self.assertTrue(outcome["temporal_shield"]["has_coexistence_conflict"])
+        self.assertFalse(outcome["compliance"]["passed"])
+        self.assertEqual(
+            set(outcome["compliance"]["coexistence_conflict_ids"]), {"CF-V1", "CF-V1B"}
+        )
+        self.assertFalse(
+            pipe.journal.compliance_summary()["zero_coexistence_conflict_invariant"]
+        )
 
 
 if __name__ == "__main__":

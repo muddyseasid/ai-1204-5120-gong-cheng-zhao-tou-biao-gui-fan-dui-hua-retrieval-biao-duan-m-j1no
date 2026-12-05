@@ -14,6 +14,25 @@ REASON_NOT_YET_EFFECTIVE = "NOT_YET_EFFECTIVE"
 REASON_EXPIRED_WINDOW = "EXPIRED_WINDOW"
 REASON_INVALID_TIMESTAMP = "INVALID_TIMESTAMP"
 REASON_CYCLE_DETECTED = "SUPERSESSION_CYCLE_DETECTED"
+REASON_COEXISTING_CONFLICT = "COEXISTING_WINDOW_CONFLICT"
+
+
+@dataclass(frozen=True)
+class CoexistenceConflictVerdict:
+    """开标时点同标段同清单项存在两条及以上并行有效条款的冲突对账明细。"""
+
+    lot_code: str
+    boq_code: str
+    bid_opening_time: str
+    coexisting_clause_ids: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "lot_code": self.lot_code,
+            "boq_code": self.boq_code,
+            "bid_opening_time": self.bid_opening_time,
+            "coexisting_clause_ids": list(self.coexisting_clause_ids),
+        }
 
 
 @dataclass(frozen=True)
@@ -27,6 +46,7 @@ class ShieldedClauseVerdict:
     effective_until: str | None
     replacement_clause_id: str | None = None
     supersession_chain: tuple[str, ...] = ()
+    coexistence_group: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -37,6 +57,7 @@ class ShieldedClauseVerdict:
             "effective_until": self.effective_until,
             "replacement_clause_id": self.replacement_clause_id,
             "supersession_chain": list(self.supersession_chain),
+            "coexistence_group": list(self.coexistence_group),
         }
 
 
@@ -50,9 +71,17 @@ class TemporalShieldReport:
     valid_clauses: tuple[TenderClauseRecord, ...]
     blocked_verdicts: tuple[ShieldedClauseVerdict, ...]
     all_verdicts: tuple[ShieldedClauseVerdict, ...]
+    coexistence_conflicts: tuple[CoexistenceConflictVerdict, ...] = ()
 
     def valid_clause_ids(self) -> tuple[str, ...]:
         return tuple(c.clause_id for c in self.valid_clauses)
+
+    def conflict_clause_ids(self) -> tuple[str, ...]:
+        grouped = sorted({cid for grp in self.coexistence_conflicts for cid in grp.coexisting_clause_ids})
+        return tuple(grouped)
+
+    def has_coexistence_conflict(self) -> bool:
+        return bool(self.coexistence_conflicts)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -63,4 +92,7 @@ class TemporalShieldReport:
             "valid_clause_ids": list(self.valid_clause_ids()),
             "blocked_count": len(self.blocked_verdicts),
             "blocked_verdicts": [v.to_dict() for v in self.blocked_verdicts],
+            "has_coexistence_conflict": self.has_coexistence_conflict(),
+            "coexistence_conflict_clause_ids": list(self.conflict_clause_ids()),
+            "coexistence_conflicts": [c.to_dict() for c in self.coexistence_conflicts],
         }

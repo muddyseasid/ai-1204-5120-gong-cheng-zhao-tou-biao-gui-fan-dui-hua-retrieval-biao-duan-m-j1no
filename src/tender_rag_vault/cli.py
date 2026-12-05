@@ -86,6 +86,7 @@ class TenderVaultPipeline:
             acl_decision=acl_decision,
             version_token=version_token,
             top_k=top_k,
+            bid_opening_time=bid_opening_time,
         )
         retrieved_clauses = tuple(hit.clause for hit in retrieval_outcome.hits)
         shield_report = self.shield.shield_candidates(
@@ -241,6 +242,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_pub.add_argument("--revision-no", type=int, default=2)
     p_pub.add_argument("--text", required=True)
     p_pub.add_argument("--notes", default="")
+    p_pub.add_argument(
+        "--overlap-mode",
+        choices=("REJECT_BATCH", "MERGE_REVOKE_COVERED"),
+        default="REJECT_BATCH",
+        help="同标段同清单项时间窗重叠时的发版裁决方式",
+    )
+    p_pub.add_argument(
+        "--origin",
+        action="append",
+        default=[],
+        help="一废多补遗来源映射，格式 新条款id:原条款id，可重复传入",
+    )
 
     p_exp = sub.add_parser("export-audit", help="原子导出审计台账 JSON")
     p_exp.add_argument("--db", required=True)
@@ -303,6 +316,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             status="ACTIVE",
             raw_text=args.text,
         )
+        origin_map: dict[str, str] = {}
+        for pair in args.origin:
+            if ":" not in pair:
+                raise SystemExit(f"--origin 必须为 新条款id:原条款id 格式，收到: {pair}")
+            new_id, old_id = pair.split(":", 1)
+            origin_map[new_id.strip()] = old_id.strip()
         receipt = pipeline.timeline.publish_addendum(
             AddendumPublishRequest(
                 addendum_id=args.addendum_id,
@@ -314,6 +333,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 supersedes_clause_ids=tuple(args.supersedes),
                 replacement_clauses=(new_clause,),
                 notes=args.notes,
+                supersession_map=origin_map,
+                overlap_resolution_mode=args.overlap_mode,
             )
         )
         print(json.dumps(receipt.to_dict(), ensure_ascii=False, indent=2))

@@ -10,6 +10,7 @@ from tender_rag_vault.addendum_timeline_db.contracts import TenderClauseRecord
 EMPTY_REASON_AUTHORIZED_SET = "EMPTY_AUTHORIZED_SET"
 EMPTY_REASON_QUERY = "EMPTY_QUERY"
 EMPTY_REASON_NO_MATCH = "NO_MATCHING_CLAUSE"
+COEXISTENCE_CONFLICT_REASON = "COEXISTING_WINDOW_CONFLICT"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class DualRetrievalHit:
     semantic_rank: int
     rrf_score: float
     softmax_prob: float
+    coexistence_conflict: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +44,7 @@ class DualRetrievalHit:
             "semantic_rank": self.semantic_rank,
             "rrf_score": round(self.rrf_score, 6),
             "softmax_prob": round(self.softmax_prob, 6),
+            "coexistence_conflict": self.coexistence_conflict,
         }
 
 
@@ -74,6 +77,11 @@ class RetrievalOutcome:
     hits: tuple[DualRetrievalHit, ...]
     empty_reason: str | None
     telemetry: RetrievalCacheTelemetry
+    coexistence_conflict_ids: tuple[str, ...] = ()
+    coexistence_conflict_groups: tuple[tuple[str, ...], ...] = ()
+
+    def has_coexistence_conflict(self) -> bool:
+        return bool(self.coexistence_conflict_ids)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -84,5 +92,8 @@ class RetrievalOutcome:
             "hit_count": len(self.hits),
             "empty_reason": self.empty_reason,
             "telemetry": self.telemetry.to_dict(),
+            "has_coexistence_conflict": self.has_coexistence_conflict(),
+            "coexistence_conflict_ids": list(self.coexistence_conflict_ids),
+            "coexistence_conflict_groups": [list(g) for g in self.coexistence_conflict_groups],
             "hits": [h.to_dict() for h in self.hits],
         }

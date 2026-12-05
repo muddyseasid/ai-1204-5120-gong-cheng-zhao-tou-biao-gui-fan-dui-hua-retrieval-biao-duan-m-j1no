@@ -15,9 +15,12 @@ from urllib.parse import parse_qs, urlparse
 
 from tender_rag_vault.addendum_timeline_db import (
     AddendumPublishRequest,
+    OVERLAP_MODE_REJECT_BATCH,
     RevisionConflictError,
+    SupersessionTraceabilityError,
     TenderClauseRecord,
     TimelineWindowConflictError,
+    OverlapWindowConflictError,
 )
 from tender_rag_vault.cli import TenderVaultPipeline, default_project_root
 from tender_rag_vault.lot_secret_acl_gate import PrincipalAccessQuery
@@ -217,6 +220,13 @@ class TenderVaultRequestHandler(BaseHTTPRequestHandler):
                     replacement_clauses=replacements,
                     notes=str(body.get("notes", "")),
                     allow_post_deadline_extension=bool(body.get("allow_post_deadline_extension", False)),
+                    supersession_map={
+                        str(new_id): str(old_id)
+                        for new_id, old_id in (body.get("supersession_map") or {}).items()
+                    },
+                    overlap_resolution_mode=str(
+                        body.get("overlap_resolution_mode", OVERLAP_MODE_REJECT_BATCH)
+                    ),
                 )
                 receipt = pipe.timeline.publish_addendum(req)
                 self._send_json(HTTPStatus.CREATED, receipt.to_dict())
@@ -260,7 +270,18 @@ class TenderVaultRequestHandler(BaseHTTPRequestHandler):
                 },
             )
             return
-        except TimelineWindowConflictError as exc:
+        except OverlapWindowConflictError as exc:
+            self._send_json(
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                {
+                    "error": str(exc),
+                    "conflict_kind": "COEXISTING_WINDOW_OVERLAP",
+                    "resolution_mode": exc.resolution_hint,
+                    "conflicts": [c.to_dict() for c in exc.conflicts],
+                },
+            )
+            return
+        except (TimelineWindowConflictError, SupersessionTraceabilityError) as exc:
             self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(exc)})
             return
         except (KeyError, ValueError, TypeError) as exc:

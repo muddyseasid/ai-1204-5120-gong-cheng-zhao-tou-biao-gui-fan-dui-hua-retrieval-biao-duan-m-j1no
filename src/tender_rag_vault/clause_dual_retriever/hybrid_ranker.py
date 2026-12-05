@@ -219,8 +219,14 @@ def rank_with_rrf_fusion(
     resolved_query: ResolvedBidQuery,
     version_token: VaultVersionToken,
     top_k: int | None = None,
+    coexistence_conflict_ids: Sequence[str] | None = None,
 ) -> tuple[tuple[DualRetrievalHit, ...], str | None]:
-    """执行 BM25 与语义双路 RRF 秩融合排序，含空集安全语义。"""
+    """执行 BM25 与语义双路 RRF 秩融合排序，含空集安全语义。
+
+    coexistence_conflict_ids 中的条款属于同标段同清单项并行有效冲突组：排序时强制
+    沉底并在命中结果上打 coexistence_conflict 标记，禁止把并存冲突判作正常高相关结果。
+    """
+    conflict_set = {cid for cid in (coexistence_conflict_ids or ())}
     if not index.clauses:
         return (), EMPTY_REASON_AUTHORIZED_SET
     if not resolved_query.query_tokens or not resolved_query.resolved_query.strip():
@@ -272,7 +278,13 @@ def rank_with_rrf_fusion(
     probs = stable_softmax(rrf_scores, temperature=0.02)
     ranked_indices = sorted(
         range(n_docs),
-        key=lambda i: (-rrf_scores[i], -sem_raw[i], -bm25_raw[i], index.clauses[i].clause_id),
+        key=lambda i: (
+            index.clauses[i].clause_id in conflict_set,
+            -rrf_scores[i],
+            -sem_raw[i],
+            -bm25_raw[i],
+            index.clauses[i].clause_id,
+        ),
     )
 
     requested_boqs = set(resolved_query.detected_boq_codes)
@@ -300,6 +312,7 @@ def rank_with_rrf_fusion(
                 semantic_rank=sem_ranks[i],
                 rrf_score=rrf_scores[i],
                 softmax_prob=probs[i],
+                coexistence_conflict=clause.clause_id in conflict_set,
             )
         )
 

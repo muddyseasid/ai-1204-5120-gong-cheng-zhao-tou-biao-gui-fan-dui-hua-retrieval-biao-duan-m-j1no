@@ -13,15 +13,51 @@ from tender_rag_vault.core import parse_utc_iso
 
 from .contracts import (
     REASON_CYCLE_DETECTED,
+    REASON_COEXISTING_CONFLICT,
     REASON_EXPIRED_WINDOW,
     REASON_INVALID_TIMESTAMP,
     REASON_NOT_YET_EFFECTIVE,
     REASON_REVOKED,
     REASON_SUPERSEDED,
     REASON_VALID,
+    CoexistenceConflictVerdict,
     ShieldedClauseVerdict,
     TemporalShieldReport,
 )
+
+
+def detect_coexistence_conflicts(
+    clauses: Sequence[TenderClauseRecord],
+    valid_verdicts: Mapping[str, ShieldedClauseVerdict],
+    bid_opening_time: str,
+) -> tuple[CoexistenceConflictVerdict, ...]:
+    """在开标时点有效的条款中，按 (lot_code, boq_code, security_level) 分组找并行有效冲突。
+
+    同标段同清单项且处于同一密级层级的两条及以上条款同时通过有效性审查，说明废止
+    关系未闭合（同一治理条款谱系的新旧版本并行有效），检索排序与审计对账不得把该状态
+    判作正常结果。跨密级条款（如通用条款与绝密控制价）受众不同，属合法分层并存，不计冲突。
+    """
+    groups: dict[tuple[str, str, str], list[str]] = {}
+    for clause in clauses:
+        verdict = valid_verdicts.get(clause.clause_id)
+        if verdict is None or not verdict.is_valid:
+            continue
+        key = (clause.lot_code.upper(), clause.boq_code, clause.security_level.upper())
+        groups.setdefault(key, []).append(clause.clause_id)
+
+    conflicts: list[CoexistenceConflictVerdict] = []
+    for (lot_code, boq_code, _security_level), clause_ids in sorted(groups.items()):
+        unique_ids = tuple(sorted(set(clause_ids)))
+        if len(unique_ids) >= 2:
+            conflicts.append(
+                CoexistenceConflictVerdict(
+                    lot_code=lot_code,
+                    boq_code=boq_code,
+                    bid_opening_time=bid_opening_time,
+                    coexisting_clause_ids=unique_ids,
+                )
+            )
+    return tuple(conflicts)
 
 
 def trace_supersession_chain(
@@ -188,10 +224,7 @@ def shield_candidate_clauses(
     max_hops = int(timeline_cfg.get("max_supersession_hops", 16))
     allow_future = bool(timeline_cfg.get("allow_future_addendum_citations", False))
 
-    valid_list: list[TenderClauseRecord] = []
-    blocked_list: list[ShieldedClauseVerdict] = []
     all_list: list[ShieldedClauseVerdict] = []
-
     for clause in candidates:
         verdict = evaluate_clause_at_bid_opening(
             clause=clause,
@@ -201,6 +234,33 @@ def shield_candidate_clauses(
             allow_future=allow_future,
         )
         all_list.append(verdict)
+
+    # 并存冲突检测：同标段同清单项并行有效的条款不得作为正常有效依据
+    initial_verdicts = {v.clause_id: v for v in all_list}
+    conflicts = detect_coexistence_conflicts(candidates, initial_verdicts, bid_opening_time)
+    conflict_groups: dict[str, tuple[str, ...]] = {}
+    for conflict in conflicts:
+        group = conflict.coexisting_clause_ids
+        for cid in group:
+            conflict_groups[cid] = group
+
+    valid_list: list[TenderClauseRecord] = []
+    blocked_list: list[ShieldedClauseVerdict] = []
+    final_verdicts: list[ShieldedClauseVerdict] = []
+    for clause in candidates:
+        verdict = initial_verdicts[clause.clause_id]
+        if verdict.is_valid and clause.clause_id in conflict_groups:
+            verdict = ShieldedClauseVerdict(
+                clause_id=clause.clause_id,
+                is_valid=False,
+                reason=REASON_COEXISTING_CONFLICT,
+                effective_from=verdict.effective_from,
+                effective_until=verdict.effective_until,
+                replacement_clause_id=verdict.replacement_clause_id,
+                supersession_chain=verdict.supersession_chain,
+                coexistence_group=conflict_groups[clause.clause_id],
+            )
+        final_verdicts.append(verdict)
         if verdict.is_valid:
             valid_list.append(clause)
         else:
@@ -212,5 +272,6 @@ def shield_candidate_clauses(
         policy_hash=version_token.policy_hash,
         valid_clauses=tuple(valid_list),
         blocked_verdicts=tuple(blocked_list),
-        all_verdicts=tuple(all_list),
+        all_verdicts=tuple(final_verdicts),
+        coexistence_conflicts=conflicts,
     )

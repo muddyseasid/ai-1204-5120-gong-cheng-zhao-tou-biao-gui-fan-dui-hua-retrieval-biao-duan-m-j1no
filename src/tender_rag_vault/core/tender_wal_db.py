@@ -39,6 +39,8 @@ DEFAULT_POLICY: dict[str, Any] = {
         "allow_future_addendum_citations": False,
         "require_exact_offset_match": True,
         "max_supersession_hops": 16,
+        "reject_on_coexistence_overlap": True,
+        "coexistence_grouping_keys": ["lot_code", "boq_code", "security_level"],
     },
     "answer": {
         "max_citations_per_sheet": 4,
@@ -75,6 +77,9 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         bid_opening_deadline TEXT NOT NULL,
         supersedes_json TEXT NOT NULL,
         replacements_json TEXT NOT NULL,
+        origin_map_json TEXT NOT NULL DEFAULT '{}',
+        merged_revoked_json TEXT NOT NULL DEFAULT '[]',
+        overlap_resolution_mode TEXT NOT NULL DEFAULT 'REJECT_BATCH',
         notes TEXT NOT NULL,
         published_at TEXT NOT NULL
     )
@@ -117,6 +122,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
         leaked_count INTEGER NOT NULL DEFAULT 0,
         expired_count INTEGER NOT NULL DEFAULT 0,
         offset_mismatch_count INTEGER NOT NULL DEFAULT 0,
+        coexistence_conflict_count INTEGER NOT NULL DEFAULT 0,
         payload_json TEXT NOT NULL,
         created_at TEXT NOT NULL
     )
@@ -252,6 +258,8 @@ class TenderWalDatabase:
         with self.write_transaction() as conn:
             for stmt in SCHEMA_STATEMENTS:
                 conn.execute(stmt)
+            self._migrate_addendum_columns(conn)
+            self._migrate_audit_columns(conn)
             row = conn.execute(
                 "SELECT state_key FROM vault_state_meta WHERE state_key = 'global'"
             ).fetchone()
@@ -270,6 +278,29 @@ class TenderWalDatabase:
                         now,
                     ),
                 )
+
+    @staticmethod
+    def _migrate_addendum_columns(conn: sqlite3.Connection) -> None:
+        """为早期数据库补登补遗来源链与重叠裁决列，保证旧库平滑升级。"""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(addendum_revisions)").fetchall()}
+        defaults = {
+            "origin_map_json": "TEXT NOT NULL DEFAULT '{}'",
+            "merged_revoked_json": "TEXT NOT NULL DEFAULT '[]'",
+            "overlap_resolution_mode": "TEXT NOT NULL DEFAULT 'REJECT_BATCH'",
+        }
+        for column, ddl in defaults.items():
+            if column not in existing:
+                conn.execute(f"ALTER TABLE addendum_revisions ADD COLUMN {column} {ddl}")
+
+    @staticmethod
+    def _migrate_audit_columns(conn: sqlite3.Connection) -> None:
+        """为早期审计表补登并存冲突计数列。"""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(qa_audit_records)").fetchall()}
+        if "coexistence_conflict_count" not in existing:
+            conn.execute(
+                "ALTER TABLE qa_audit_records "
+                "ADD COLUMN coexistence_conflict_count INTEGER NOT NULL DEFAULT 0"
+            )
 
     def journal_mode(self) -> str:
         with self.read_connection() as conn:

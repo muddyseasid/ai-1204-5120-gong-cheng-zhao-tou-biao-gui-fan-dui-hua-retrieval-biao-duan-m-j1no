@@ -23,7 +23,9 @@
   "timeline": {
     "allow_future_addendum_citations": false,
     "require_exact_offset_match": true,
-    "max_supersession_hops": 16
+    "max_supersession_hops": 16,
+    "reject_on_coexistence_overlap": true,
+    "coexistence_grouping_keys": ["lot_code", "boq_code", "security_level"]
   },
   "answer": {
     "max_citations_per_sheet": 4,

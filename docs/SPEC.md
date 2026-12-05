@@ -33,6 +33,17 @@
 
 若命中条款全部被屏蔽或主体无权访问，M6 必须显式输出 `REFUSED_ACL_DENIED` 或 `REFUSED_NO_VALID_CLAUSE`，引文数组为空。
 
+### 3.1 同标段同清单项生效时间窗重叠防护（INV-09）
+
+补遗发版必须承接复杂补遗（一废多补遗、被覆盖条款并入），同时防止新旧条款在开标时点并行有效：
+
+- **重叠检测键**：`(lot_code, boq_code, security_level)`。同标段、同工程量清单项、同密级层级下，若拟写入的新条款与任一未在本补遗声明废止的 `ACTIVE` 条款的半开生效时间窗 `[effective_from, effective_until)` 相交，且两者在开标截止时点同时处于有效状态，即判定为并存冲突。跨密级条款（如通用条款与绝密控制价）受众不同，属合法分层并存，不计冲突。
+- **发版入口裁决**（`overlap_resolution_mode`）：
+  - `REJECT_BATCH`（默认，fail-closed）：整批退回，抛出 `OverlapWindowConflictError`（HTTP `422`），回执附带逐组冲突明细，要求补齐废止关系后重新提交，事务不落盘。
+  - `MERGE_REVOKE_COVERED`：把被覆盖的 ACTIVE 条款并入本补遗一并废止（置 `SUPERSEDED`、关窗、补 `superseded_by`），并在回执 `merged_revoked_ids` 与 `origin_map` 中留痕。
+- **替代链来源可溯（INV-10）**：一废多补遗必须通过 `supersession_map`（`{新条款id: 原条款id}`）显式声明承接关系，保证每条新条款都能沿替代链追到原条款；缺失或映射到不存在条款时抛出 `SupersessionTraceabilityError`（HTTP `422`）。未显式声明时仅允许单新条款承接全部旧条款（兼容历史单条补遗）。
+- **评标入口联动**：M4 检索排序对冲突组条款沉底并打 `coexistence_conflict` 标记；M5 屏蔽器把同组并行有效条款改判 `COEXISTING_WINDOW_CONFLICT`；M6 输出 `REFUSED_COEXISTING_CLAUSE_CONFLICT` 显式拒答；M7 独立全库巡检并把冲突计入 `coexistence_conflict_count`，`zero_coexistence_conflict_invariant` 为假时合规核验不通过。并存冲突不得被检索排序或审计对账判作正常结果。
+
 ## 4. HTTP API 契约
 
 服务监听 `--host` 与 `--port`（容器内默认 `8000`，Compose 映射宿主机 `18320`）：
@@ -44,7 +55,7 @@
 - `GET /api/v1/audit?lot=LOT-A&principal_id=...`：查询审计台账与合规汇总。
 - `POST /api/v1/dialog/normalize`：M1 多轮追问指代补全与偏移映射。
 - `POST /api/v1/acl/filter`：M2 单条或拼批前置 ACL 过滤。
-- `POST /api/v1/addendum/publish`：M3 乐观锁补遗提交（版本冲突返回 `409`，时间窗/环路冲突返回 `422`）。
+- `POST /api/v1/addendum/publish`：M3 乐观锁补遗提交（版本冲突返回 `409`，时间窗/环路/来源链断裂/并存重叠返回 `422`）。请求体可选 `overlap_resolution_mode`（`REJECT_BATCH` 默认 / `MERGE_REVOKE_COVERED`）与 `supersession_map`（一废多补遗来源映射）；重叠退回时 422 响应体含 `conflict_kind=COEXISTING_WINDOW_OVERLAP` 与逐组 `conflicts` 明细。
 - `POST /api/v1/policy/update`：M3 更新策略并刷新 `policy_hash`。
 - `POST /api/v1/qa/ask`：端到端检索、开标时点屏蔽、偏移核验合成与审计落盘。
 - `POST /api/v1/audit/export`：M7 原子导出合规审计 JSON 文件。

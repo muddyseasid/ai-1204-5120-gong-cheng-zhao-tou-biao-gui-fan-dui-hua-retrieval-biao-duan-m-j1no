@@ -3,6 +3,7 @@
 from .contracts import (
     VERDICT_GROUNDED,
     VERDICT_REFUSED_ACL,
+    VERDICT_REFUSED_COEXISTENCE,
     VERDICT_REFUSED_NO_VALID,
     AnswerStatement,
     GroundedCitation,
@@ -16,6 +17,7 @@ __all__ = [
     "TenderAnswerSheet",
     "VERDICT_GROUNDED",
     "VERDICT_REFUSED_ACL",
+    "VERDICT_REFUSED_COEXISTENCE",
     "VERDICT_REFUSED_NO_VALID",
     "VerifiedAnswerForgeService",
 ]
